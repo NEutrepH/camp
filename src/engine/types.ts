@@ -44,12 +44,22 @@ export interface Profile {
   kcalAdjust: number;
   cooking?: string;
   notes?: string[];
+  /** Options en plus de la base de l'appli (toutes actives si rien n'est précisé). */
+  modules?: Partial<Record<ModuleKey, boolean>>;
+}
+
+export type ModuleKey = "journal" | "recup" | "coachMuscu";
+
+export function moduleOn(p: Profile | null | undefined, k: ModuleKey): boolean {
+  return p?.modules?.[k] !== false;
 }
 
 export interface SetLog {
   kg?: number | null;
   reps?: number | null;
   done?: boolean;
+  /** Record battu sur cette série. */
+  pr?: boolean;
 }
 
 export interface SessionLog {
@@ -76,8 +86,12 @@ export interface FoodItem {
   p: number;
   c?: number;
   f?: number;
-  src: "liste" | "photo" | "manuel" | "coach" | "dehors";
+  src: "liste" | "photo" | "manuel" | "coach" | "dehors" | "ciqual" | "off";
   slot?: string;
+  grams?: number;
+  per100?: { kcal: number; p: number; c: number; f: number; fib?: number };
+  code?: string;
+  brand?: string;
   alcohol?: number;
   t?: string;
 }

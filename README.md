@@ -7,10 +7,17 @@ En ligne : https://neutreph.github.io/camp/ (à ajouter sur l'écran d'accueil).
 ## Ce qu'elle fait
 
 - **Jour** : compte à rebours, score sur 100 (croix sur le mur à 75), séance du jour, pesée, pas, sommeil, eau, compléments, défi de la semaine.
-- **Séance** : carnet de muscu (charges conseillées par double progression, chrono de repos, exercices de remplacement), rounds guidés pour shadow, corde, sac et fractionné, journal des cours de boxe, mobilité épaules-coudes-poignets.
-- **Assiette** : cibles calculées (Mifflin-St Jeor, déficit selon le point de départ, protéines 2,4 g par kg de masse maigre), plan de 4 repas qui change chaque jour avec les grammes, options « dehors », écarts, boissons et caféine, liste de courses sur 7 jours. Estimation d'un repas en photo via l'app Claude : l'appli copie la demande, on colle la réponse, les chiffres se remplissent.
-- **Progrès** : mur des 63 jours, courbe de poids lissée, bilan du dimanche (photos, tour de taille, ajustement automatique des calories), records.
+- **Séance** : carnet de muscu (charges conseillées par double progression, chrono de repos, exercices de remplacement, records détectés, historique et 1RM estimé par exercice), carte de récupération et conseil pour la séance du jour, coach muscu via l'app Claude, rounds guidés pour shadow, corde, sac et fractionné, journal des cours de boxe, mobilité épaules-coudes-poignets.
+- **Assiette** : cibles calculées (Mifflin-St Jeor, déficit selon le point de départ, protéines 2,4 g par kg de masse maigre), plan de 4 repas qui change chaque jour avec les grammes, journal alimentaire (recherche Ciqual et Open Food Facts, scan des codes-barres, récents et favoris, ajout rapide), options « dehors », écarts, boissons et caféine, liste de courses sur 7 jours. Estimation d'un repas en photo via l'app Claude : l'appli copie la demande, on colle la réponse, les chiffres se remplissent.
+- **Progrès** : mur des 63 jours, courbe de poids lissée, carte des muscles (encore cramés, volume de la semaine, oubliés), bilan du dimanche (photos, tour de taille, ajustement automatique des calories), records.
 - **Coach** : l'appli prépare un message avec les 7 derniers jours et la question, à coller dans l'app Claude. Journal de ressentis, voyages (les séances passent en version maison sans salle).
+
+## Sources et inspirations
+
+- Aliments de base : table Ciqual 2025 de l'Anses (Licence Ouverte), convertie dans `public/data/ciqual.json` depuis la copie du dépôt Open Food Facts.
+- Produits du commerce : Open Food Facts (ODbL), recherche Search-a-licious et API v2 (code-barres), appelées directement depuis le navigateur.
+- Journal alimentaire inspiré d'[OpenNutriTracker](https://github.com/simonoppowa/OpenNutriTracker) (GPL-3.0) ; carte de récupération musculaire inspirée du modèle de fatigue d'[openGym](https://github.com/DuarteSantos8/openGym) (AGPL-3.0, `docs/dev/FATIGUE_SETS_MODEL.md`). Aucun code de ces projets n'est repris.
+- Lecture des codes-barres : ZXing (`@zxing/browser`), chargé seulement à l'ouverture du scanner.
 
 ## Code
 

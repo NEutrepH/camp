@@ -4,16 +4,18 @@ import { dayModel } from "../engine/model";
 import { recipesFor, outsideFor, scaleRecipe, shoppingList, fmtQty, type MealView } from "../engine/nutrition";
 import { EXTRAS, CAFFEINE, SLOTS, type Slot } from "../data/foods";
 import { fmtLong, hm } from "../lib/dates";
-import type { FoodItem } from "../engine/types";
+import { moduleOn, type FoodItem } from "../engine/types";
 import { sampleCaps, sampleErrorText, errorCode, type Caps } from "../claude/claude";
 import { estimateFromPhoto, estimateFromText, sumEstimate, type Estimate, type EstimateItem } from "../claude/photo";
 import { MEAL_PROMPT, MEAL_TEXT_PROMPT, parseTotals } from "../claude/coach";
 import { CLAUDE_NEW } from "./CoachHandoff";
+import { AddFood } from "./AddFood";
 import { Check, Icon, Meter, Modal, NumInput, n0, d1, nowHM, toast, copyText } from "./common";
 
 export function Food({ s, today }: { s: StoreState; today: string }) {
   const m = dayModel(s, today);
   const [swap, setSwap] = useState<Slot | null>(null);
+  const [adding, setAdding] = useState<null | { slot?: Slot | "extra"; tab?: "chercher" | "scanner" }>(null);
   const [extras, setExtras] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
   const [describe, setDescribe] = useState(false);
@@ -28,6 +30,7 @@ export function Food({ s, today }: { s: StoreState; today: string }) {
   const caf = (day.caf ?? []).reduce((a, c) => a + c.mg, 0);
   const lateCaf = (day.caf ?? []).some((c) => (hm(c.t) ?? 0) > (hm(t.cafCutoff) ?? 1440));
   const boxeSoir = m.plan.session.kind === "boxe" && s.profile?.clubTime === "soir";
+  const journal = __TARGET__ === "pwa" && moduleOn(s.profile, "journal");
 
   return (
     <div className="screen">
@@ -48,8 +51,16 @@ export function Food({ s, today }: { s: StoreState; today: string }) {
           <Meter label="Glucides" value={m.totals.c} target={t.c} unit="g" />
           <Meter label="Lipides" value={m.totals.f} target={t.f} unit="g" />
         </div>
-        <p className="tiny faint">Compté : les repas cochés, les photos et les écarts. Il reste {n0(Math.max(0, t.kcal - m.totals.kcal))} kcal et {n0(Math.max(0, t.p - m.totals.p))} g de protéines.</p>
+        <p className="tiny faint">Compté : les repas cochés, les aliments ajoutés, les photos et les écarts. Il reste {n0(Math.max(0, t.kcal - m.totals.kcal))} kcal et {n0(Math.max(0, t.p - m.totals.p))} g de protéines.</p>
+        {journal ? (
+          <div className="row wrap" style={{ gap: 6 }}>
+            <span className="tiny muted grow">En plus du plan :</span>
+            <button className="btn btn-s" type="button" onClick={() => setAdding({ tab: "chercher" })}><Icon name="plus" size={15} /> Chercher un aliment</button>
+            <button className="btn btn-s" type="button" onClick={() => setAdding({ tab: "scanner" })}>Code-barres</button>
+          </div>
+        ) : null}
       </section>
+
 
       {__TARGET__ === "pwa" ? <MealViaClaude today={today} /> : (
       <section className="sheet corner-red stack-s">
@@ -75,17 +86,17 @@ export function Food({ s, today }: { s: StoreState; today: string }) {
       )}
 
       {m.meals.map((meal) => (
-        <MealCard key={meal.slot} meal={meal} today={today} extras={day.extras ?? []} hint={meal.slot === "collation" && boxeSoir ? "1 h avant la boxe" : undefined} onSwap={() => setSwap(meal.slot)} />
+        <MealCard key={meal.slot} meal={meal} today={today} extras={day.extras ?? []} hint={meal.slot === "collation" && boxeSoir ? "1 h avant la boxe" : undefined} onSwap={() => setSwap(meal.slot)} onAdd={journal ? () => setAdding({ slot: meal.slot }) : undefined} />
       ))}
 
       <section className="sheet stack">
         <div className="section-head">
           <h2 className="h2">Écarts et extras</h2>
-          <span className="small num muted">{n0(m.totals.fromExtras)} kcal</span>
+          <span className="small num muted">{n0((day.extras ?? []).filter((x) => !x.slot).reduce((a, x) => a + x.kcal, 0))} kcal</span>
         </div>
-        {(day.extras ?? []).length ? (
+        {(day.extras ?? []).some((x) => !x.slot) ? (
           <div className="list">
-            {(day.extras ?? []).map((x) => (
+            {(day.extras ?? []).filter((x) => !x.slot).map((x) => (
               <div key={x.id} className="list-row">
                 <span className="grow">
                   <span className="h3" style={{ fontWeight: 600 }}>{x.name}</span>
@@ -135,6 +146,7 @@ export function Food({ s, today }: { s: StoreState; today: string }) {
 
       <Shopping s={s} today={today} />
 
+      {adding ? <AddFood today={today} slot={adding.slot} startTab={adding.tab} onClose={() => setAdding(null)} /> : null}
       {swap ? <SwapModal s={s} today={today} slot={swap} onClose={() => setSwap(null)} /> : null}
       {extras ? <ExtrasModal today={today} onClose={() => setExtras(false)} onDescribe={() => { setExtras(false); setDescribe(true); }} /> : null}
       {photo ? <EstimateModal today={today} file={photo} onClose={() => setPhoto(null)} /> : null}
@@ -144,6 +156,8 @@ export function Food({ s, today }: { s: StoreState; today: string }) {
 }
 
 function srcLabel(x: FoodItem): string {
+  if (x.src === "ciqual") return `Ciqual${x.grams ? ` · ${x.grams} g` : ""}`;
+  if (x.src === "off") return `Open Food Facts${x.grams ? ` · ${x.grams} g` : ""}`;
   return x.src === "photo" ? "photo" : x.src === "coach" ? "coach" : x.src === "manuel" ? "à la main" : x.src === "dehors" ? "dehors" : "liste";
 }
 
@@ -156,20 +170,34 @@ function removeExtra(today: string, x: FoodItem) {
   });
 }
 
-function MealCard({ meal, today, extras, hint, onSwap }: { meal: MealView; today: string; extras: FoodItem[]; hint?: string; onSwap: () => void }) {
+function MealCard({ meal, today, extras, hint, onSwap, onAdd }: { meal: MealView; today: string; extras: FoodItem[]; hint?: string; onSwap: () => void; onAdd?: () => void }) {
   const replacedBy = meal.replaced ? extras.filter((x) => x.slot === meal.slot) : [];
   const toggle = () => store.updateDay(today, (d) => ({ ...d, meals: { ...(d.meals ?? {}), [meal.slot]: { ...(d.meals?.[meal.slot] ?? {}), opt: d.meals?.[meal.slot]?.opt ?? meal.id, done: !meal.done } } }));
   return (
     <section className={`sheet meal ${meal.done && !meal.replaced ? "done" : ""}`}>
       <div className="row between">
         <span className="label">{meal.label}{hint ? ` · ${hint}` : ""}</span>
-        <span className="macro">{n0(meal.macros.kcal)} kcal · {n0(meal.macros.p)} g P</span>
+        <span className="macro">{meal.replaced ? `${n0(replacedBy.reduce((a, x) => a + x.kcal, 0))} kcal · ${n0(replacedBy.reduce((a, x) => a + x.p, 0))} g P` : `${n0(meal.macros.kcal)} kcal · ${n0(meal.macros.p)} g P`}</span>
       </div>
       {meal.replaced ? (
         <>
-          <h3 className="h3">Remplacé par {replacedBy.map((x) => x.name).join(", ") || "un autre repas"}</h3>
-          <p className="small muted">Le plan prévoyait : {meal.name}. Ce qui compte, c'est l'estimation ajoutée.</p>
-          <button className="btn btn-s" type="button" style={{ alignSelf: "flex-start" }} onClick={() => store.updateDay(today, (d) => ({ ...d, meals: { ...(d.meals ?? {}), [meal.slot]: { ...(d.meals?.[meal.slot] ?? {}), replaced: false } } }))}>Revenir au plan</button>
+          <h3 className="h3">Ce que tu as mangé</h3>
+          {replacedBy.length ? (
+            <div className="list">
+              {replacedBy.map((x) => (
+                <div key={x.id} className="list-row">
+                  <span className="grow small">{x.name}<br /><span className="tiny muted">{srcLabel(x)}</span></span>
+                  <span className="macro">{n0(x.kcal)} kcal · {n0(x.p)} g</span>
+                  <button className="icon-btn" type="button" aria-label={`Supprimer ${x.name}`} onClick={() => removeExtra(today, x)}><Icon name="trash" size={16} /></button>
+                </div>
+              ))}
+            </div>
+          ) : <p className="small muted">Rien de noté pour ce repas.</p>}
+          <p className="tiny faint">Le plan prévoyait : {meal.name}. Ce qui compte, c'est ce que tu as noté.</p>
+          <div className="row" style={{ gap: 6 }}>
+            {onAdd ? <button className="btn btn-s grow" type="button" onClick={onAdd}><Icon name="plus" size={15} /> Ajouter</button> : null}
+            <button className="btn btn-s" type="button" onClick={() => store.updateDay(today, (d) => ({ ...d, meals: { ...(d.meals ?? {}), [meal.slot]: { ...(d.meals?.[meal.slot] ?? {}), replaced: false } } }))}>Revenir au plan</button>
+          </div>
         </>
       ) : (
         <>
@@ -191,7 +219,8 @@ function MealCard({ meal, today, extras, hint, onSwap }: { meal: MealView; today
             <button className={`btn btn-s grow ${meal.done ? "btn-ink" : ""}`} type="button" aria-pressed={meal.done} onClick={toggle}>
               <Icon name="check" size={16} /> {meal.done ? "Mangé" : "Je l'ai mangé"}
             </button>
-            <button className="btn btn-s" type="button" onClick={onSwap}><Icon name="swap" size={15} /> Autre</button>
+            <button className="btn btn-s" type="button" onClick={onSwap} aria-label="Changer de recette"><Icon name="swap" size={15} /> Changer</button>
+            {onAdd ? <button className="btn btn-s" type="button" onClick={onAdd}>Autre chose</button> : null}
           </div>
         </>
       )}

@@ -171,3 +171,27 @@ test("lecture de la réponse de Claude pour un repas", async () => {
   assert.deepEqual(parseTotals("**Total : 1 250 kcal, 62,5 g de protéines, 140 g de glucides, 48 g de lipides**"), { kcal: 1250, p: 63, c: 140, f: 48 });
   assert.equal(parseTotals("Environ 480 kcal et 30 g protéines").kcal, 480);
 });
+
+test("fatigue musculaire façon openGym", async () => {
+  const { stimuli, fatigueAt, stateOf, hoursUntilReady } = await import("../src/engine/recovery");
+  const done = (n: number, kg = 40, reps = 10) => Array.from({ length: n }, () => ({ kg, reps, done: true }));
+  const end = new Date(2026, 11, 7, 19, 0).getTime();
+  const days: Record<string, DayDoc> = {
+    "2026-12-07": { session: { done: true, finishedAt: end, sets: { presse: done(3, 100), chest_press: done(3), pulldown: done(3), leg_curl: done(3), lat_cable: done(3, 6) } } },
+  };
+  const list = stimuli(days, () => "salleA1", "2026-12-08");
+  assert.equal(list.length, 1);
+  const f0 = fatigueAt(list, end + 3600e3);
+  assert.ok(f0.quadriceps > 0.3 && f0.quadriceps < 0.6, `quadriceps ${f0.quadriceps}`);
+  assert.ok(f0.ischios > 0.25, "ischios touchés par le leg curl");
+  assert.equal(f0.biceps < f0.dorsaux, true);
+  assert.equal(stateOf(f0.mollets), "pret", `mollets ${f0.mollets}`);
+  const f2 = fatigueAt(list, end + 72 * 3600e3);
+  assert.equal(stateOf(f2.quadriceps), "pret");
+  assert.ok(f2.quadriceps < f0.quadriceps);
+  const h = hoursUntilReady(list, "pecs", end);
+  assert.ok(h > 12 && h < 60, `pecs prêts dans ${h} h`);
+  const boxe = stimuli({ "2026-12-08": { session: { done: true, min: 90, rpe: 9 } } }, () => "boxeClub", "2026-12-08");
+  const fb = fatigueAt(boxe, boxe[0].t + 1);
+  assert.ok(fb.epaules_lat > fb.quadriceps, "la boxe charge les épaules");
+});

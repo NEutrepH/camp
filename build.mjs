@@ -150,9 +150,21 @@ const manifest = {
 };
 writeFileSync(out + "manifest.webmanifest", JSON.stringify(manifest, null, 2));
 
-if (existsSync(root + "public/icons")) cpSync(root + "public/icons", out + "icons", { recursive: true });
+if (existsSync(root + "public")) cpSync(root + "public", out, { recursive: true });
+
+// Lecteur de codes-barres : un fichier à part, chargé seulement à l'ouverture du scanner.
+const scanner = await build({
+  entryPoints: [root + "src/scanner.ts"],
+  bundle: true,
+  write: false,
+  format: "iife",
+  target: ["es2020", "safari15"],
+  minify: true,
+  logLevel: "warning",
+});
+writeFileSync(out + "scanner.js", scanner.outputFiles[0].text);
 
 const sw = readFileSync(root + "src/sw.js", "utf8").replace("__CACHE_VERSION__", sha + "-" + Date.now().toString(36));
 writeFileSync(out + "sw.js", sw);
 writeFileSync(out + ".nojekyll", "");
-console.log(`site/ : app.js ${kb(js)}, app.css ${kb(css)}, version ${version}`);
+console.log(`site/ : app.js ${kb(js)}, scanner.js ${kb(scanner.outputFiles[0].text)}, app.css ${kb(css)}, version ${version}`);

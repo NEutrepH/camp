@@ -1,11 +1,17 @@
 import React, { useState } from "react";
 import { store, type StoreState } from "../store/store";
-import type { Profile, Equip, Goal, BodyStart, Period } from "../engine/types";
+import { moduleOn, type Profile, type Equip, type Goal, type BodyStart, type Period, type ModuleKey } from "../engine/types";
 import { weekSchedule } from "../engine/plan";
 import { base } from "../engine/nutrition";
 import { FLEX_CHOICES, SESSIONS } from "../data/sessions";
 import { DAYS_SHORT, fmtShort, START, END } from "../lib/dates";
 import { Confirm, Icon, NumInput, TimeInput, copyText, go, n0, toast } from "./common";
+
+const OPTIONS: { id: ModuleKey; label: string; desc: string }[] = [
+  { id: "journal", label: "Journal d'aliments", desc: "Chercher un aliment (Ciqual, Open Food Facts) ou scanner un code-barres, en plus du plan à cocher." },
+  { id: "recup", label: "Carte des muscles", desc: "Les muscles encore cramés, sur l'écran Séance et dans Progrès." },
+  { id: "coachMuscu", label: "Coach muscu", desc: "Un message pour Claude avec tes dernières séances et ta fatigue, en bas de l'écran Séance." },
+];
 
 const EQUIP: { id: Equip; label: string }[] = [
   { id: "salle", label: "Salle" },
@@ -145,6 +151,25 @@ export function Settings({ s }: { s: StoreState }) {
       </section>
 
       <section className="sheet stack">
+        <h2 className="h2">Options</h2>
+        <p className="small muted">En plus de la base (plan de repas à cocher, photo via Claude, écarts, séances, boxe, mur, bilans, coach), tu peux activer ou couper ces options. Les couper ne supprime rien.</p>
+        <div className="list">
+          {OPTIONS.map((o) => {
+            const on = moduleOn(p, o.id);
+            return (
+              <button key={o.id} type="button" className="pick" aria-pressed={on} onClick={() => set({ modules: { ...(p.modules ?? {}), [o.id]: !on } })}>
+                <span className="stack-s" style={{ gap: 2 }}>
+                  <span className="h3">{o.label}</span>
+                  <span className="tiny muted">{o.desc}</span>
+                </span>
+                <span className={`tag ${on ? "ink" : ""}`}>{on ? "Activée" : "Coupée"}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="sheet stack">
         <h2 className="h2">Calories et compléments</h2>
         <p className="small muted">Dépense estimée : {n0(b.tdee)} kcal. Ajustement en cours : <b className="num">{p.kcalAdjust > 0 ? "+" : ""}{p.kcalAdjust} kcal</b> par jour (les bilans du dimanche le changent seuls).</p>
         <div className="row" style={{ gap: 6 }}>
@@ -195,6 +220,12 @@ export function Settings({ s }: { s: StoreState }) {
           <button className="btn btn-s" type="button" onClick={() => store.setProfile((q) => ({ ...q!, setupDone: false }))}>Refaire l'accueil</button>
           <button className="btn btn-s btn-ghost red" type="button" onClick={() => setReset(true)}>Tout effacer</button>
         </div>
+      </section>
+      <section className="stack-s">
+        <span className="label">Sources</span>
+        <p className="tiny muted">
+          Aliments : table Ciqual 2025 de l'Anses (Licence Ouverte) et Open Food Facts (ODbL), interrogée directement depuis ton téléphone, sans compte. Le journal alimentaire s'inspire d'OpenNutriTracker, et le carnet de muscu et la carte de récupération du modèle de fatigue d'openGym ; leur code n'est pas repris.
+        </p>
       </section>
       <p className="footer">Camp d'hiver · v. {__VERSION__}</p>
       {reset ? <Confirm text="Effacer tout le camp : profil, journées, séances, bilans et conversation ? C'est définitif." yes="Tout effacer" danger onYes={() => void store.resetAll()} onClose={() => setReset(false)} /> : null}

@@ -11,6 +11,8 @@ import { getAssets, sampleCaps, sampleErrorText, errorCode, toJpeg } from "../cl
 import { weekSummary } from "../claude/coach";
 import { Check, MarkerX, Modal, NumInput, TimeInput, n0, d1, toast } from "./common";
 import { putPhoto, usePhotoUrl } from "../store/photos";
+import { moduleOn } from "../engine/types";
+import { RecoverySection } from "./Recovery";
 
 export function Progress({ s, today }: { s: StoreState; today: string }) {
   const [dayOpen, setDayOpen] = useState<string | null>(null);
@@ -76,6 +78,7 @@ export function Progress({ s, today }: { s: StoreState; today: string }) {
         </div>
       </section>
 
+      {moduleOn(p, "recup") ? <RecoverySection s={s} today={today} /> : null}
       <Records s={s} />
       <Photos s={s} />
       <Checkins s={s} />

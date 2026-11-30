@@ -2,12 +2,15 @@ import React, { useEffect, useState } from "react";
 import { store, type StoreState } from "../store/store";
 import { dayModel } from "../engine/model";
 import { prescribe, resolveSession } from "../engine/plan";
-import { lastPerformance, suggest, fmtKg } from "../engine/training";
+import { lastPerformance, suggest, fmtKg, bests, e1rm } from "../engine/training";
+import { RecoveryCard } from "./Recovery";
+import { handoffMessage, trainingDetail } from "../claude/coach";
+import { CLAUDE_NEW } from "./CoachHandoff";
 import { exercise, youtubeUrl } from "../data/exercises";
 import { SESSIONS, MOBILITY, FLEX_CHOICES, type Block, type Session } from "../data/sessions";
 import { fmtShort, fmtLong, addDays } from "../lib/dates";
-import type { SetLog, DayDoc } from "../engine/types";
-import { Check, Icon, Modal, NumInput, go, toast } from "./common";
+import { moduleOn, type SetLog, type DayDoc } from "../engine/types";
+import { Check, Icon, Modal, NumInput, go, toast, copyText } from "./common";
 import { RoundPlayer, restTimer, totalSecs, keepAwake, sound } from "./timers";
 
 export function SessionView({ s, today }: { s: StoreState; today: string }) {
@@ -34,6 +37,10 @@ export function SessionView({ s, today }: { s: StoreState; today: string }) {
         </div>
         <p className="muted">{ses.intro}</p>
       </header>
+
+      {ses.kind !== "repos" && ses.kind !== "fete" && moduleOn(s.profile, "recup") ? (
+        <RecoveryCard s={s} today={today} kind={ses.kind} done={done} exIds={(ses.blocks ?? []).map((b) => day.session?.swaps?.[b.ex] ?? b.ex)} />
+      ) : null}
 
       {ses.blocks?.length ? <Lifting s={s} today={today} ses={ses} onFinish={() => setFinish(true)} /> : null}
 
@@ -74,6 +81,7 @@ export function SessionView({ s, today }: { s: StoreState; today: string }) {
       )}
 
       <History s={s} today={today} />
+      {__TARGET__ === "pwa" && ses.kind !== "fete" && moduleOn(s.profile, "coachMuscu") ? <TrainingCoach s={s} today={today} /> : null}
 
       {player && ses.rounds ? (
         <RoundPlayer
@@ -134,6 +142,7 @@ function ExerciseCard({ s, today, block, idx, next }: { s: StoreState; today: st
   const ex = exercise(exId);
   const [open, setOpen] = useState(false);
   const [alts, setAlts] = useState(false);
+  const [hist, setHist] = useState(false);
   const last = lastPerformance(exId, today, s.days);
   const sug = suggest(ex, block, last);
   const sets: SetLog[] = day.session?.sets?.[exId] ?? [];
@@ -161,7 +170,16 @@ function ExerciseCard({ s, today, block, idx, next }: { s: StoreState; today: st
       toast("Note d'abord tes reps");
       return;
     }
-    setAt(i, { done: willBeDone, kg, reps });
+    let pr = false;
+    if (willBeDone && reps && ex.load !== "assist") {
+      const prev = bests(s.days, addDays(today, -1))[exId];
+      const score = kg && kg > 0 ? e1rm(kg, reps) : reps;
+      if (prev && score > prev.score + 0.01) {
+        pr = true;
+        toast(`Record sur ${ex.name} !`);
+      }
+    }
+    setAt(i, { done: willBeDone, kg, reps, pr: willBeDone ? pr : false });
     if (willBeDone) restTimer.start(block.rest, inSuperset ? `enchaîne sur ${exercise(day.session?.swaps?.[next!.ex] ?? next!.ex).name}` : ex.name);
   };
 
@@ -193,7 +211,7 @@ function ExerciseCard({ s, today, block, idx, next }: { s: StoreState; today: st
           const placeholderKg = sug.kg ?? last?.sets[i]?.kg ?? last?.sets[0]?.kg;
           return (
             <div key={i} className={`set ${withKg ? "" : "nokg"}`}>
-              <span className="set-n">{i + 1}</span>
+              <span className="set-n">{i + 1}{st.pr ? <span className="pr">PR</span> : null}</span>
               {withKg ? (
                 <NumInput id={`kg-${exId}-${i}`} label={`Charge série ${i + 1}`} value={st.kg} placeholder={placeholderKg ? String(placeholderKg).replace(".", ",") : "kg"} onCommit={(v) => setAt(i, { kg: v })} />
               ) : null}
@@ -208,6 +226,7 @@ function ExerciseCard({ s, today, block, idx, next }: { s: StoreState; today: st
       <div className="row wrap" style={{ gap: 6 }}>
         <button className="btn btn-s" type="button" onClick={() => setOpen(!open)}>{open ? "Masquer la technique" : "Technique"}</button>
         <button className="btn btn-s" type="button" onClick={() => setAlts(true)}><Icon name="swap" size={15} /> Remplacer</button>
+        <button className="btn btn-s" type="button" onClick={() => setHist(true)}>Historique</button>
         {sets.length > block.sets || sets.filter((x) => x.done).length >= block.sets ? (
           <button className="btn btn-s btn-ghost" type="button" onClick={() => setAt(block.sets, {})}>+ série</button>
         ) : null}
@@ -219,6 +238,7 @@ function ExerciseCard({ s, today, block, idx, next }: { s: StoreState; today: st
           <a className="link small" href={youtubeUrl(ex)} target="_blank" rel="noopener noreferrer">Voir des vidéos du mouvement</a>
         </div>
       ) : null}
+      {hist ? <ExerciseHistory s={s} exId={exId} onClose={() => setHist(false)} /> : null}
       {alts ? (
         <Modal title="Remplacer l'exercice" onClose={() => setAlts(false)}>
           <p className="small muted">Machine prise, douleur, pas le matériel : prends un équivalent. Tes charges sont suivies par exercice.</p>
@@ -428,4 +448,77 @@ function History({ s, today }: { s: StoreState; today: string }) {
   );
 }
 
-export { fmtKg };
+
+
+function ExerciseHistory({ s, exId, onClose }: { s: StoreState; exId: string; onClose: () => void }) {
+  const ex = exercise(exId);
+  const withKg = ex.load === "kg";
+  const rows = Object.entries(s.days)
+    .map(([date, d]) => ({ date, sets: (d.session?.sets?.[exId] ?? []).filter((x) => x.done && x.reps) }))
+    .filter((r) => r.sets.length)
+    .sort((a, b) => (a.date < b.date ? -1 : 1))
+    .map((r) => ({ ...r, best: Math.max(...r.sets.map((x) => (withKg && x.kg ? e1rm(x.kg, x.reps!) : x.reps!))) }));
+  const W = 300;
+  const Hh = 60;
+  const lo = rows.length ? Math.min(...rows.map((r) => r.best)) : 0;
+  const hi = rows.length ? Math.max(...rows.map((r) => r.best)) : 1;
+  const x = (i: number) => (rows.length < 2 ? W / 2 : (i / (rows.length - 1)) * (W - 20) + 10);
+  const y = (v: number) => (hi === lo ? Hh / 2 : 6 + ((hi - v) / (hi - lo)) * (Hh - 12));
+  return (
+    <Modal title={ex.name} onClose={onClose}>
+      {rows.length ? (
+        <>
+          <span className="label">{withKg ? "Force estimée (1RM)" : "Meilleure série (reps)"}</span>
+          <svg className="spark" viewBox={`0 0 ${W} ${Hh}`} role="img" aria-label="Progression">
+            <path d={rows.map((r, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(r.best).toFixed(1)}`).join(" ")} />
+            {rows.map((r, i) => <circle key={r.date} cx={x(i)} cy={y(r.best)} r={3} />)}
+          </svg>
+          <p className="small">{withKg ? `1RM estimé : ${fmtKg(rows[0].best)} au départ, ${fmtKg(rows[rows.length - 1].best)} maintenant.` : `De ${rows[0].best} à ${rows[rows.length - 1].best} reps.`}</p>
+          <div className="list">
+            {[...rows].reverse().map((r) => (
+              <div key={r.date} className="list-row">
+                <span className="mono small muted" style={{ width: 60 }}>{fmtShort(r.date)}</span>
+                <span className="grow small mono">{r.sets.map((x) => (withKg && x.kg ? `${String(x.kg).replace(".", ",")}×${x.reps}` : `${x.reps}`)).join(" · ")}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : <p className="muted">Pas encore de série notée sur cet exercice.</p>}
+    </Modal>
+  );
+}
+
+const TRAIN_QUICK = [
+  "Adapte ma séance du jour à ma fatigue.",
+  "Mes charges stagnent : qu'est-ce que je change ?",
+  "J'ai une gêne à l'épaule sur certains exercices.",
+  "Je n'ai que 30 minutes aujourd'hui.",
+];
+
+/** Coach muscu : le message part avec les dernières séances détaillées et la fatigue de chaque muscle. */
+function TrainingCoach({ s, today }: { s: StoreState; today: string }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [copied, setCopied] = useState(false);
+  return (
+    <>
+      <button className="btn btn-block" type="button" onClick={() => setOpen(true)}>Demander au coach muscu</button>
+      {open ? (
+        <Modal title="Coach muscu" onClose={() => setOpen(false)}>
+          <p className="small muted">Le message part avec tes 4 dernières séances (charges et reps), la fatigue de chaque muscle et ta séance du jour. Tu le colles dans l'app Claude.</p>
+          <div className="chips">{TRAIN_QUICK.map((t) => <button key={t} type="button" className="chip" onClick={() => { setQ(t); setCopied(false); }}>{t}</button>)}</div>
+          <textarea id="train-q" className="textarea" value={q} placeholder="Ta question sur l'entraînement" onChange={(e) => { setQ(e.target.value); setCopied(false); }} />
+          {copied ? (
+            <a className="btn btn-red btn-block" href={CLAUDE_NEW} target="_blank" rel="noopener noreferrer">Ouvrir Claude <Icon name="link" size={18} /></a>
+          ) : (
+            <button className="btn btn-ink btn-block" type="button" disabled={!q.trim()} onClick={async () => {
+              const ok = await copyText(handoffMessage(q, today, trainingDetail(s, today)));
+              setCopied(ok);
+              toast(ok ? "Copié : colle-le dans Claude" : "Copie impossible ici");
+            }}>Copier le message pour Claude</button>
+          )}
+        </Modal>
+      ) : null}
+    </>
+  );
+}

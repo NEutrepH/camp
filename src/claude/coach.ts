@@ -3,7 +3,10 @@
 import { addDays, fmtLong, fmtShort, fmtHours, sleepHours, DAYS_SHORT, START, END } from "../lib/dates";
 import { store, type StoreState } from "../store/store";
 import { dayModel, stats } from "../engine/model";
-import { weekSchedule, SLOT_LABEL, campIndex } from "../engine/plan";
+import { weekSchedule, SLOT_LABEL, campIndex, planDay } from "../engine/plan";
+import { stimuli, fatigueAt, stateOf, STATE_LABEL } from "../engine/recovery";
+import { MUSCLES } from "../data/muscles";
+import { exercise } from "../data/exercises";
 import { goalMode, lossRate } from "../engine/nutrition";
 import { currentWeight } from "../engine/progress";
 import { SESSIONS, FLEX_CHOICES } from "../data/sessions";
@@ -66,6 +69,12 @@ export function describeData(s: StoreState, today: string): string {
   lines.push(
     `Moyennes 7 jours : sommeil ${st.sleep ? fmtHours(st.sleep) : "?"}, pas ${st.steps ? n0(st.steps) : "?"}, protéines ${st.protein ? n0(st.protein) + " g" : "?"}, séances ${st.sessionsDone}/${st.sessionsPlanned}, croix ${st.xs}/${st.days}.`,
   );
+  const list = stimuli(s.days, (date, day) => planDay(date, p, day).sessionId, today);
+  const f = fatigueAt(list, Date.now());
+  const tired = MUSCLES.filter((m) => f[m.id] >= 0.25).sort((a, b) => f[b.id] - f[a.id]);
+  lines.push(
+    `Fatigue musculaire maintenant (0 = frais, 1 = cramé) : ${tired.length ? tired.map((m) => `${m.label.toLowerCase()} ${f[m.id].toFixed(2).replace(".", ",")} (${STATE_LABEL[stateOf(f[m.id])]})`).join(", ") : "tous les muscles sont prêts"}.`,
+  );
   const last = Object.values(s.checkins).sort((a, b) => b.week - a.week)[0];
   if (last) lines.push(`Dernier bilan (semaine ${last.week}) : ${last.summary ?? last.reason ?? ""}`.trim());
   return lines.join("\n");
@@ -116,9 +125,29 @@ Comment me répondre :
 
 Limites : jamais en dessous de mon métabolisme de base, pas de jeûne prolongé, pas de déshydratation ni de diurétiques, pas de produits dopants (SARMs, hormones, prohormones). Douleur vive, qui dure plus de quelques jours ou qui augmente : on arrête l'exercice qui fait mal et je consulte un médecin ou un kiné, sans diagnostic de ta part. Si j'ai indiqué des articulations fragiles dans mes données : prises neutres, machines et poulies.`;
 
+/** Le détail des dernières séances de muscu : exercices, charges et reps. */
+export function trainingDetail(s: StoreState, today: string, n = 4): string {
+  const out: string[] = [];
+  for (let i = 0; i <= 28 && out.length < n; i++) {
+    const d = addDays(today, -i);
+    const sets = s.days[d]?.session?.sets;
+    if (!sets || !Object.keys(sets).length) continue;
+    const m = dayModel(s, d);
+    const parts = Object.entries(sets)
+      .map(([id, arr]) => {
+        const done = arr.filter((x) => x.done && x.reps);
+        if (!done.length) return "";
+        return `${exercise(id).name} : ${done.map((x) => (x.kg ? `${String(x.kg).replace(".", ",")} kg × ${x.reps}` : `${x.reps} reps`)).join(", ")}`;
+      })
+      .filter(Boolean);
+    if (parts.length) out.push(`- ${fmtShort(d)}, ${m?.plan.session.short ?? "séance"}${s.days[d]?.session?.rpe ? ` (effort ${s.days[d]!.session!.rpe}/10)` : ""} : ${parts.join(" ; ")}`);
+  }
+  return out.length ? `Mes dernières séances de muscu :\n${out.join("\n")}` : "Pas encore de séance de muscu notée.";
+}
+
 /** Le message complet à coller dans Claude : règles, données de l'appli, puis la question. */
-export function handoffMessage(question: string, today: string): string {
-  return `${HANDOFF_RULES}\n\nMes données au ${fmtLong(today)} :\n${describeData(store.state, today)}\n\nMa question : ${question.trim()}`;
+export function handoffMessage(question: string, today: string, extra?: string): string {
+  return `${HANDOFF_RULES}\n\nMes données au ${fmtLong(today)} :\n${describeData(store.state, today)}${extra ? `\n\n${extra}` : ""}\n\nMa question : ${question.trim()}`;
 }
 
 export const MEAL_PROMPT = `Estime les calories du repas sur ma photo (je suis en sèche et je suis mes calories). Repère chaque aliment et son poids probable (assiette d'environ 26 cm, couverts, main), compte l'huile et les sauces probables.
