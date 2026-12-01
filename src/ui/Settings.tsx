@@ -11,6 +11,7 @@ const OPTIONS: { id: ModuleKey; label: string; desc: string }[] = [
   { id: "journal", label: "Journal d'aliments", desc: "Chercher un aliment (Ciqual, Open Food Facts) ou scanner un code-barres, en plus du plan à cocher." },
   { id: "recup", label: "Carte des muscles", desc: "Les muscles encore cramés, sur l'écran Séance et dans Progrès." },
   { id: "coachMuscu", label: "Coach muscu", desc: "Un message pour Claude avec tes dernières séances et ta fatigue, en bas de l'écran Séance." },
+  { id: "boissons", label: "Boissons au cl près", desc: "Eau, café, soda sans ou avec sucre, bière : la quantité exacte, en plus des boutons +25 et +50 cl. Calories, caféine et alcool comptés." },
 ];
 
 const EQUIP: { id: Equip; label: string }[] = [
@@ -186,13 +187,16 @@ export function Settings({ s }: { s: StoreState }) {
         <label className="field"><span>Pause alcool jusqu'au</span>
           <input id="st-alc" type="date" className="input mono" value={p.alcoholPauseUntil ?? ""} min={START} max={END} onChange={(e) => set({ alcoholPauseUntil: e.target.value || undefined })} />
         </label>
+        {p.alcoholPauseUntil ? (
+          <button className="link small" type="button" style={{ alignSelf: "flex-start" }} onClick={() => set({ alcoholPauseUntil: undefined })}>Effacer la date</button>
+        ) : null}
       </section>
 
       <section className="sheet stack">
         <h2 className="h2">Données</h2>
         <p className="small muted">
           {__TARGET__ === "pwa" ? "Tout reste sur ce téléphone, rien n'est envoyé. Fais une sauvegarde de temps en temps (avant de changer de téléphone, par exemple) : les photos de bilan n'y sont pas." : s.mode === "cloud" ? "Enregistrées dans ton compte Claude, visibles par toi seul." : s.mode === "readonly" ? "Lecture seule : cette appli enregistre pour son propriétaire." : s.mode === "connecting" ? "Connexion à la base…" : "Gardées sur cet appareil seulement."}
-          {s.pending ? ` ${s.pending} modification${s.pending > 1 ? "s" : ""} en attente d'envoi.` : ""}
+          {__TARGET__ !== "pwa" && s.pending ? ` ${s.pending} modification${s.pending > 1 ? "s" : ""} en attente d'envoi.` : ""}
         </p>
         <div className="row wrap">
           <button className="btn btn-s" type="button" onClick={async () => toast((await copyText(store.exportJSON())) ? "Données copiées" : "Copie impossible ici")}>Copier mes données (JSON)</button>

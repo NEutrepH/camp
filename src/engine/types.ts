@@ -48,7 +48,7 @@ export interface Profile {
   modules?: Partial<Record<ModuleKey, boolean>>;
 }
 
-export type ModuleKey = "journal" | "recup" | "coachMuscu";
+export type ModuleKey = "journal" | "recup" | "coachMuscu" | "boissons";
 
 export function moduleOn(p: Profile | null | undefined, k: ModuleKey): boolean {
   return p?.modules?.[k] !== false;
@@ -111,12 +111,25 @@ export interface Note {
   rating?: number;
 }
 
+export type DrinkKind = "eau" | "cafe" | "soda0" | "soda" | "biere";
+
+/** Une boisson notée au cl près (option « boissons »). */
+export interface DrinkLog {
+  id: string;
+  k: DrinkKind;
+  cl: number;
+  /** Heure, HH:MM. */
+  t: string;
+}
+
 export interface DayDoc {
   weight?: number | null;
   steps?: number | null;
   sleep?: { bed?: string; wake?: string; q?: number };
+  /** Eau des boutons +25 / +50 cl, en ml. L'eau notée au cl près est dans `drinks`. */
   water?: number;
   caf?: { k: string; mg: number; t: string }[];
+  drinks?: DrinkLog[];
   meals?: Record<string, MealLog>;
   extras?: FoodItem[];
   supp?: Record<string, boolean>;

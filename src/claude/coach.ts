@@ -11,7 +11,8 @@ import { goalMode, lossRate } from "../engine/nutrition";
 import { currentWeight } from "../engine/progress";
 import { SESSIONS, FLEX_CHOICES } from "../data/sessions";
 import { PACKING } from "../data/content";
-import type { Equip, Period } from "../engine/types";
+import type { Equip, Period, DayDoc } from "../engine/types";
+import { drinkDef, fmtCl, waterMl, cafMg } from "../engine/drinks";
 import { getSample, sampleCaps, type SampleTool } from "./claude";
 
 const EQUIP: Equip[] = ["salle", "elastiques", "barre_traction", "halteres", "corde", "sac", "club"];
@@ -80,6 +81,17 @@ export function describeData(s: StoreState, today: string): string {
   return lines.join("\n");
 }
 
+/** « boissons : eau 1,5 L, café 25 cl à 09:10, caféine 120 mg » */
+export function drinksLine(day: DayDoc): string {
+  const parts: string[] = [];
+  const water = waterMl(day);
+  if (water) parts.push(`eau ${fmtCl(water / 1000)} L`);
+  for (const x of day.drinks ?? []) if (x.k !== "eau") parts.push(`${drinkDef(x.k).name.toLowerCase()} ${fmtCl(x.cl)} cl à ${x.t}`);
+  const caf = cafMg(day);
+  if (caf) parts.push(`caféine ${caf} mg`);
+  return parts.length ? `boissons : ${parts.join(", ")}` : "";
+}
+
 function dayLine(s: StoreState, d: string): string {
   const m = dayModel(s, d);
   if (!m) return d;
@@ -92,7 +104,10 @@ function dayLine(s: StoreState, d: string): string {
   if (m.totals.logged) bits.push(`${n0(m.totals.kcal)} kcal, ${n0(m.totals.p)} g P`);
   const ses = day.session;
   bits.push(`${m.plan.session.short} ${ses?.done ? `faite${ses.rpe ? ` (effort ${ses.rpe}/10)` : ""}` : m.plan.session.kind === "repos" ? "" : "non faite"}`.trim());
-  if (m.totals.alcohol) bits.push(`${m.totals.alcohol} verres d'alcool`);
+  const a = m.totals.alcohol;
+  if (a) bits.push(`${fmtCl(a)} verre${a >= 2 ? "s" : ""} d'alcool`);
+  const drinks = drinksLine(day);
+  if (drinks) bits.push(drinks);
   const notes = (day.notes ?? []).map((n) => `${n.type}: ${n.text}`).concat(ses?.note ? [`séance: ${ses.note}`] : []).concat(ses?.pain && ses.pain !== "aucune" ? [`douleur ${ses.pain}`] : []);
   if (notes.length) bits.push(`notes : « ${notes.join(" ; ").slice(0, 300)} »`);
   bits.push(`score ${m.score.total}`);

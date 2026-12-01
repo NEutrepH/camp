@@ -9,10 +9,13 @@ import { FLEX_CHOICES, SESSIONS } from "../data/sessions";
 import { resolveSession } from "../engine/plan";
 import { START, END, addDays, fmtLong, fmtShort, sleepHours, fmtHours, hm } from "../lib/dates";
 import { Check, Icon, Meter, Modal, NumInput, TimeInput, go, n0, d1, toast } from "./common";
+import { waterMl, cafMg, hadSugaryDrink } from "../engine/drinks";
+import { moduleOn } from "../engine/types";
+import { DrinkModal } from "./Drinks";
 
 export function Today({ s, today }: { s: StoreState; today: string }) {
   const m = dayModel(s, today);
-  const [edit, setEdit] = useState<null | "poids" | "pas" | "sommeil" | "supp">(null);
+  const [edit, setEdit] = useState<null | "poids" | "pas" | "sommeil" | "supp" | "boisson">(null);
   if (!m || !s.profile) return null;
   const p = s.profile;
   const day = m.day ?? {};
@@ -26,7 +29,8 @@ export function Today({ s, today }: { s: StoreState; today: string }) {
   const h = sleepHours(day.sleep?.bed, day.sleep?.wake);
   const loading = p.creatineLoading && campIndex(today) >= 1 && campIndex(today) <= 5;
   const tip = DAILY_TIPS[((m.plan.index % DAILY_TIPS.length) + DAILY_TIPS.length) % DAILY_TIPS.length];
-  const caf = (day.caf ?? []).reduce((a, c) => a + c.mg, 0);
+  const caf = cafMg(day);
+  const water = waterMl(day);
   const update = (fn: Parameters<typeof store.updateDay>[1]) => store.updateDay(today, fn);
 
   return (
@@ -137,13 +141,16 @@ export function Today({ s, today }: { s: StoreState; today: string }) {
           <span className="sub">Ce soir : couché {t.bed}</span>
         </button>
         <div className="tile">
-          <div className="tile-head"><span className="label blue">Eau</span><Check on={(day.water ?? 0) >= t.water} color="blue" /></div>
-          <span className="tile-val num">{d1((day.water ?? 0) / 1000)}<small>/ {d1(t.water / 1000)} L</small></span>
+          <div className="tile-head"><span className="label blue">Eau</span><Check on={water >= t.water} color="blue" /></div>
+          <span className="tile-val num">{d1(water / 1000)}<small>/ {d1(t.water / 1000)} L</small></span>
           <div className="row" style={{ gap: 6 }}>
             <button className="btn btn-s grow" type="button" onClick={() => update((d) => ({ ...d, water: (d.water ?? 0) + 250 }))}>+25 cl</button>
             <button className="btn btn-s grow" type="button" onClick={() => update((d) => ({ ...d, water: (d.water ?? 0) + 500 }))}>+50 cl</button>
             <button className="btn btn-s" type="button" aria-label="Retirer 25 cl" onClick={() => update((d) => ({ ...d, water: Math.max(0, (d.water ?? 0) - 250) }))}>−</button>
           </div>
+          {moduleOn(p, "boissons") ? (
+            <button className="btn btn-s" type="button" onClick={() => setEdit("boisson")}>Boisson au cl près</button>
+          ) : null}
         </div>
         <button type="button" className="tile wide" onClick={() => go("assiette")}>
           <div className="tile-head"><span className="label">Assiette · {t.label}</span><Icon name="chev" size={16} /></div>
@@ -181,6 +188,9 @@ export function Today({ s, today }: { s: StoreState; today: string }) {
         <p>{tip}</p>
       </section>
 
+      {edit === "boisson" && (
+        <DrinkModal today={today} day={day} waterTarget={t.water} cafCutoff={t.cafCutoff} onClose={() => setEdit(null)} />
+      )}
       {edit === "poids" && (
         <Modal title="Pesée du matin" onClose={() => setEdit(null)}>
           <p className="small muted">Le matin, après les toilettes, avant de boire ou manger, en sous-vêtements. Le chiffre du jour compte peu : c'est la tendance qui parle.</p>
@@ -340,7 +350,7 @@ function Challenge({ s, today }: { s: StoreState; today: string }) {
         break;
       }
       case "noSugarDrink":
-        if (dm.totals.logged && !(day.extras ?? []).some((x) => ["soda", "jus", "cocktail", "fort_sucre"].includes(x.id.split(":")[0]))) count++;
+        if (dm.totals.logged && !hadSugaryDrink(day) && !(day.extras ?? []).some((x) => ["soda", "jus", "cocktail", "fort_sucre"].includes(x.id.split(":")[0]))) count++;
         break;
       default:
         count += day.challenge ?? 0;

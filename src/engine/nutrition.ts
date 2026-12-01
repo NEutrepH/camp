@@ -2,6 +2,7 @@ import { INGREDIENTS, RECIPES, OUTSIDE, SLOTS, type Recipe, type Outside, type S
 import { fmtHM, hm, addDays } from "../lib/dates";
 import type { Profile, DayDoc } from "./types";
 import type { DayPlan } from "./plan";
+import { drinkEffect } from "./drinks";
 
 export interface Macros {
   kcal: number;
@@ -310,6 +311,8 @@ export interface DayTotals extends Macros {
   alcohol: number;
   fromPlan: number;
   fromExtras: number;
+  /** Bière et soda sucré notés au cl près. */
+  fromDrinks: number;
 }
 
 export function dayTotals(meals: MealView[], day?: DayDoc): DayTotals {
@@ -331,7 +334,17 @@ export function dayTotals(meals: MealView[], day?: DayDoc): DayTotals {
     alcohol += x.alcohol ?? 0;
     logged = true;
   }
-  return { ...m, logged, alcohol, fromPlan, fromExtras };
+  let fromDrinks = 0;
+  for (const d of day?.drinks ?? []) {
+    const e = drinkEffect(d);
+    alcohol += e.alcohol;
+    if (e.kcal > 0) {
+      m = addM(m, { kcal: e.kcal, p: e.p, c: e.c, f: 0 });
+      fromDrinks += e.kcal;
+      logged = true;
+    }
+  }
+  return { ...m, logged, alcohol, fromPlan, fromExtras, fromDrinks };
 }
 
 export interface ShopLine {

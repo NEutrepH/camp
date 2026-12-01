@@ -3,6 +3,7 @@ import type { DayDoc } from "./types";
 import type { DayPlan } from "./plan";
 import type { Targets, DayTotals } from "./nutrition";
 import { clamp } from "./nutrition";
+import { waterMl } from "./drinks";
 
 export interface ScorePart {
   key: string;
@@ -51,7 +52,7 @@ export function scoreDay(day: DayDoc | undefined, plan: DayPlan, t: Targets, tot
   const sPts = h === null ? 0 : clamp((h - 5) / (t.tib - 0.5 - 5), 0, 1) * 15;
   parts.push({ key: "sommeil", label: "Sommeil", pts: sPts, max: 15, ok: h !== null && h >= t.tib - 0.5 });
 
-  const wr = (d.water ?? 0) / t.water;
+  const wr = waterMl(d) / t.water;
   parts.push({ key: "eau", label: "Eau", pts: clamp((wr - 0.5) / 0.5, 0, 1) * 5, max: 5, ok: wr >= 1 });
 
   const creat = !!d.supp?.creatine;

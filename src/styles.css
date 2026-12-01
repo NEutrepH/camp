@@ -216,7 +216,14 @@ p { margin: 0; }
   font-size: 16px;
 }
 .input.mono { font-family: var(--f-mono); }
+/* Safari sur iPhone : les champs d'heure et de date natifs gardent une largeur minimale et débordent de leur colonne */
+input[type="time"].input, input[type="date"].input { -webkit-appearance: none; appearance: none; display: block; min-width: 0; text-align: left; }
+input[type="time"].input::-webkit-date-and-time-value, input[type="date"].input::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .textarea { min-height: 84px; resize: vertical; line-height: 1.4; }
+/* Quantité d'une boisson, en cl */
+.cl-input { position: relative; }
+.cl-input .input { font-size: 28px; min-height: 56px; padding-right: 48px; }
+.cl-input > span { position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font-weight: 650; color: var(--ink-3); pointer-events: none; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 @media (max-width: 360px) { .grid3 { grid-template-columns: 1fr 1fr; } }

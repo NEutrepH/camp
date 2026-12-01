@@ -3,7 +3,7 @@ import { store, type StoreState } from "../store/store";
 import { dayModel } from "../engine/model";
 import { recipesFor, outsideFor, scaleRecipe, shoppingList, fmtQty, type MealView } from "../engine/nutrition";
 import { EXTRAS, CAFFEINE, SLOTS, type Slot } from "../data/foods";
-import { fmtLong, hm } from "../lib/dates";
+import { fmtLong } from "../lib/dates";
 import { moduleOn, type FoodItem } from "../engine/types";
 import { sampleCaps, sampleErrorText, errorCode, type Caps } from "../claude/claude";
 import { estimateFromPhoto, estimateFromText, sumEstimate, type Estimate, type EstimateItem } from "../claude/photo";
@@ -11,6 +11,8 @@ import { MEAL_PROMPT, MEAL_TEXT_PROMPT, parseTotals } from "../claude/coach";
 import { CLAUDE_NEW } from "./CoachHandoff";
 import { AddFood } from "./AddFood";
 import { Check, Icon, Meter, Modal, NumInput, n0, d1, nowHM, toast, copyText } from "./common";
+import { waterMl, cafMg, lateCaffeine, isLateForCaffeine } from "../engine/drinks";
+import { DrinkList, DrinkModal } from "./Drinks";
 
 export function Food({ s, today }: { s: StoreState; today: string }) {
   const m = dayModel(s, today);
@@ -19,6 +21,7 @@ export function Food({ s, today }: { s: StoreState; today: string }) {
   const [extras, setExtras] = useState(false);
   const [photo, setPhoto] = useState<File | null>(null);
   const [describe, setDescribe] = useState(false);
+  const [drink, setDrink] = useState(false);
   const [caps, setCaps] = useState<Caps | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -27,10 +30,11 @@ export function Food({ s, today }: { s: StoreState; today: string }) {
   if (!m) return null;
   const t = m.targets;
   const day = m.day ?? {};
-  const caf = (day.caf ?? []).reduce((a, c) => a + c.mg, 0);
-  const lateCaf = (day.caf ?? []).some((c) => (hm(c.t) ?? 0) > (hm(t.cafCutoff) ?? 1440));
+  const caf = cafMg(day);
+  const lateCaf = lateCaffeine(day, t.cafCutoff);
   const boxeSoir = m.plan.session.kind === "boxe" && s.profile?.clubTime === "soir";
   const journal = __TARGET__ === "pwa" && moduleOn(s.profile, "journal");
+  const drinksOn = moduleOn(s.profile, "boissons");
 
   return (
     <div className="screen">
@@ -51,7 +55,7 @@ export function Food({ s, today }: { s: StoreState; today: string }) {
           <Meter label="Glucides" value={m.totals.c} target={t.c} unit="g" />
           <Meter label="Lipides" value={m.totals.f} target={t.f} unit="g" />
         </div>
-        <p className="tiny faint">Compté : les repas cochés, les aliments ajoutés, les photos et les écarts. Il reste {n0(Math.max(0, t.kcal - m.totals.kcal))} kcal et {n0(Math.max(0, t.p - m.totals.p))} g de protéines.</p>
+        <p className="tiny faint">Compté : les repas cochés, les aliments ajoutés, les photos{drinksOn ? ", les écarts et les boissons" : " et les écarts"}. Il reste {n0(Math.max(0, t.kcal - m.totals.kcal))} kcal et {n0(Math.max(0, t.p - m.totals.p))} g de protéines.</p>
         {journal ? (
           <div className="row wrap" style={{ gap: 6 }}>
             <span className="tiny muted grow">En plus du plan :</span>
@@ -116,7 +120,7 @@ export function Food({ s, today }: { s: StoreState; today: string }) {
       <section className="sheet corner-blue stack">
         <h2 className="h2">Boissons</h2>
         <div className="row between">
-          <span>Eau : <b className="num">{d1((day.water ?? 0) / 1000)} L</b> <span className="faint">/ {d1(t.water / 1000)} L</span></span>
+          <span>Eau : <b className="num">{d1(waterMl(day) / 1000)} L</b> <span className="faint">/ {d1(t.water / 1000)} L</span></span>
           <div className="row" style={{ gap: 6 }}>
             <button className="btn btn-s" type="button" onClick={() => store.updateDay(today, (d) => ({ ...d, water: (d.water ?? 0) + 250 }))}>+25 cl</button>
             <button className="btn btn-s" type="button" onClick={() => store.updateDay(today, (d) => ({ ...d, water: (d.water ?? 0) + 500 }))}>+50 cl</button>
@@ -133,7 +137,7 @@ export function Food({ s, today }: { s: StoreState; today: string }) {
               <button key={c.id} type="button" className="chip" onClick={() => {
                 const now = nowHM();
                 store.updateDay(today, (d) => ({ ...d, caf: [...(d.caf ?? []), { k: c.id, mg: c.mg, t: now }] }));
-                if ((hm(now) ?? 0) > (hm(t.cafCutoff) ?? 1440)) toast(`Après ${t.cafCutoff}, la caféine te vole du sommeil profond`);
+                if (isLateForCaffeine(now, t.cafCutoff)) toast(`Après ${t.cafCutoff}, la caféine te vole du sommeil profond`);
               }}>{c.name}</button>
             ))}
           </div>
@@ -141,7 +145,19 @@ export function Food({ s, today }: { s: StoreState; today: string }) {
             <button className="link small" type="button" style={{ alignSelf: "flex-start" }} onClick={() => store.updateDay(today, (d) => ({ ...d, caf: (d.caf ?? []).slice(0, -1) }))}>Retirer la dernière</button>
           ) : null}
         </div>
-        <p className="tiny faint">L'alcool et les sodas sucrés se notent dans les écarts : ils ont des calories.</p>
+        {drinksOn ? (
+          <>
+            <div className="divider" />
+            <div className="stack-s">
+              <span className="label">Au cl près</span>
+              <DrinkList today={today} day={day} />
+              <button className="btn" type="button" onClick={() => setDrink(true)}><Icon name="plus" size={18} /> Boisson au cl près</button>
+            </div>
+            <p className="tiny faint">Eau, café, soda ou bière à la quantité exacte : l'eau compte pour l'objectif, la bière et le soda sucré pour les calories. Vin, alcools forts et cocktails se notent dans les écarts.</p>
+          </>
+        ) : (
+          <p className="tiny faint">L'alcool et les sodas sucrés se notent dans les écarts : ils ont des calories.</p>
+        )}
       </section>
 
       <Shopping s={s} today={today} />
@@ -151,6 +167,7 @@ export function Food({ s, today }: { s: StoreState; today: string }) {
       {extras ? <ExtrasModal today={today} onClose={() => setExtras(false)} onDescribe={() => { setExtras(false); setDescribe(true); }} /> : null}
       {photo ? <EstimateModal today={today} file={photo} onClose={() => setPhoto(null)} /> : null}
       {describe ? <EstimateModal today={today} onClose={() => setDescribe(false)} /> : null}
+      {drink ? <DrinkModal today={today} day={day} waterTarget={t.water} cafCutoff={t.cafCutoff} onClose={() => setDrink(false)} /> : null}
     </div>
   );
 }

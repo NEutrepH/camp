@@ -195,3 +195,53 @@ test("fatigue musculaire façon openGym", async () => {
   const fb = fatigueAt(boxe, boxe[0].t + 1);
   assert.ok(fb.epaules_lat > fb.quadriceps, "la boxe charge les épaules");
 });
+
+test("boissons au cl près", async () => {
+  const { drinkEffect, waterMl, cafMg, lateCaffeine, hadSugaryDrink } = await import("../src/engine/drinks");
+  assert.equal(drinkEffect({ k: "eau", cl: 33 }).waterMl, 330);
+  assert.equal(drinkEffect({ k: "cafe", cl: 3 }).cafMg, 65);
+  assert.equal(drinkEffect({ k: "cafe", cl: 25 }).cafMg, 120);
+  assert.equal(drinkEffect({ k: "soda0", cl: 33 }).kcal, 0);
+  assert.equal(drinkEffect({ k: "soda0", cl: 33 }).cafMg, 32);
+  assert.equal(Math.round(drinkEffect({ k: "soda", cl: 33 }).kcal), 139);
+  assert.equal(Math.round(drinkEffect({ k: "soda", cl: 33 }).sugar), 35);
+  assert.equal(Math.round(drinkEffect({ k: "biere", cl: 25 }).kcal), 105);
+  assert.equal(drinkEffect({ k: "biere", cl: 50 }).alcohol, 2);
+  assert.equal(drinkEffect({ k: "eau", cl: 0 }).waterMl, 0);
+
+  const day: DayDoc = {
+    water: 500,
+    caf: [{ k: "espresso", mg: 65, t: "09:00" }],
+    drinks: [
+      { id: "a", k: "eau", cl: 150, t: "10:00" },
+      { id: "b", k: "cafe", cl: 25, t: "11:00" },
+      { id: "c", k: "biere", cl: 50, t: "20:00" },
+      { id: "d", k: "soda", cl: 33, t: "18:30" },
+    ],
+  };
+  assert.equal(waterMl(day), 2000);
+  assert.equal(cafMg(day), 65 + 120 + 32);
+  assert.equal(lateCaffeine(day, "17:00"), true, "le soda de 18 h 30 a de la caféine");
+  assert.equal(lateCaffeine({ ...day, drinks: day.drinks!.filter((x) => x.k !== "soda") }, "17:00"), false, "la bière n'a pas de caféine");
+  assert.equal(lateCaffeine({ drinks: [{ id: "n", k: "cafe", cl: 3, t: "01:30" }] }, "17:00"), true, "un café à 1 h 30 est tardif");
+  assert.equal(lateCaffeine({ drinks: [{ id: "m", k: "cafe", cl: 3, t: "08:30" }] }, "17:00"), false);
+  assert.equal(hadSugaryDrink(day), true);
+
+  const plan = planDay("2026-11-30", P);
+  const t = dayTargets(P, plan, 95);
+  const tot = dayTotals(dayMeals(plan, t), day);
+  assert.equal(Math.round(tot.kcal), 210 + 139);
+  assert.equal(tot.fromDrinks, tot.kcal);
+  assert.equal(tot.alcohol, 2);
+  assert.equal(tot.logged, true);
+  const onlyWater = dayTotals(dayMeals(plan, t), { drinks: [{ id: "e", k: "eau", cl: 50, t: "08:00" }] });
+  assert.equal(onlyWater.logged, false, "de l'eau ne compte pas comme un repas noté");
+
+  const { drinksLine } = await import("../src/claude/coach");
+  assert.equal(drinksLine(day), "boissons : eau 2 L, café 25 cl à 11:00, bière 50 cl à 20:00, soda avec sucre 33 cl à 18:30, caféine 217 mg");
+  assert.equal(drinksLine({}), "");
+
+  const full: DayDoc = { drinks: [{ id: "f", k: "eau", cl: Math.ceil(t.water / 10), t: "12:00" }] };
+  const sc = scoreDay(full, plan, t, dayTotals(dayMeals(plan, t), full));
+  assert.equal(sc.parts.find((x) => x.key === "eau")?.ok, true, "l'eau au cl près compte pour l'objectif");
+});
