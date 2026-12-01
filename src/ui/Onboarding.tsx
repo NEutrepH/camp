@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { store } from "../store/store";
-import type { Profile, BodyStart, Equip } from "../engine/types";
+import { dayStartHour, type Profile, type BodyStart, type Equip } from "../engine/types";
 import { weekSchedule, SLOT_SHORT, planDay } from "../engine/plan";
 import { dayTargets, base, goalMode } from "../engine/nutrition";
 import { projection } from "../engine/progress";
@@ -48,7 +48,7 @@ const GOAL_TEXT = {
 
 export function Onboarding() {
   const s = store.state;
-  const today = useToday();
+  const today = useToday(dayStartHour(s.profile));
   const [p, setP] = useState<Profile>({ ...DEFAULT_PROFILE, ...(s.profile ?? {}) });
   const [step, setStep] = useState(0);
   const [sexPicked, setSexPicked] = useState(!!s.profile?.setupDone);

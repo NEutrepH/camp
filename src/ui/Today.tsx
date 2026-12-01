@@ -7,10 +7,10 @@ import { recordsBetween } from "../engine/training";
 import { CHALLENGES, SUPPLEMENTS, DAILY_TIPS, FEAST_RULES, ALCOHOL_RULES } from "../data/content";
 import { FLEX_CHOICES, SESSIONS } from "../data/sessions";
 import { resolveSession } from "../engine/plan";
-import { START, END, addDays, fmtLong, fmtShort, sleepHours, fmtHours, hm } from "../lib/dates";
+import { START, END, addDays, fmtLong, fmtShort, sleepHours, fmtHours, hm, appDate, localISO } from "../lib/dates";
 import { Check, Icon, Meter, Modal, NumInput, TimeInput, go, n0, d1, toast } from "./common";
 import { waterMl, cafMg, hadSugaryDrink } from "../engine/drinks";
-import { moduleOn } from "../engine/types";
+import { moduleOn, dayStartHour } from "../engine/types";
 import { DrinkModal } from "./Drinks";
 
 export function Today({ s, today }: { s: StoreState; today: string }) {
@@ -32,6 +32,9 @@ export function Today({ s, today }: { s: StoreState; today: string }) {
   const caf = cafMg(day);
   const water = waterMl(day);
   const update = (fn: Parameters<typeof store.updateDay>[1]) => store.updateDay(today, fn);
+  // Entre minuit et 5 h (option « jour5h ») : on est encore sur la journée d'hier.
+  const now = new Date();
+  const lateNight = today !== localISO(now) && today === appDate(now, dayStartHour(p));
 
   return (
     <div className="screen">
@@ -49,6 +52,7 @@ export function Today({ s, today }: { s: StoreState; today: string }) {
           <span className="h2">{fmtLong(today)}</span>
           {!before && !after ? <span className="tag">Semaine {m.plan.week} · {m.plan.phase.name}</span> : null}
         </div>
+        {lateNight ? <p className="small muted">Après minuit, ta journée continue jusqu'à 5 h : ce que tu notes compte encore pour le {fmtLong(today).toLowerCase()}.</p> : null}
       </header>
 
       <Banners s={s} />

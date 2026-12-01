@@ -48,10 +48,15 @@ export interface Profile {
   modules?: Partial<Record<ModuleKey, boolean>>;
 }
 
-export type ModuleKey = "journal" | "recup" | "coachMuscu" | "boissons";
+export type ModuleKey = "journal" | "recup" | "coachMuscu" | "boissons" | "jour5h";
 
 export function moduleOn(p: Profile | null | undefined, k: ModuleKey): boolean {
   return p?.modules?.[k] !== false;
+}
+
+/** Heure où la journée de l'appli change : 5 h avec l'option « jour5h », sinon minuit. */
+export function dayStartHour(p: Profile | null | undefined): number {
+  return moduleOn(p, "jour5h") ? 5 : 0;
 }
 
 export interface SetLog {

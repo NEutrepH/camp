@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { store, type StoreState } from "../store/store";
-import { localISO, hm } from "../lib/dates";
+import { appDate, hm } from "../lib/dates";
 
 export function useStore(): StoreState {
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }
 
-/** Date du jour (locale), rafraîchie au retour sur l'appli. Surchargée en local pour les tests. */
-export function useToday(): string {
+/**
+ * Date du jour de l'appli (locale), rafraîchie au retour sur l'appli et chaque minute.
+ * Avant `startHour` (5 h avec l'option « jour5h »), c'est encore la veille. Surchargée en local pour les tests.
+ */
+export function useToday(startHour = 0): string {
   const read = () => {
     try {
       const forced = localStorage.getItem("camp-hiver.date");
@@ -15,18 +18,19 @@ export function useToday(): string {
     } catch {
       /* rien */
     }
-    return localISO();
+    return appDate(new Date(), startHour);
   };
   const [d, setD] = useState(read);
   useEffect(() => {
     const on = () => setD(read());
+    on();
     document.addEventListener("visibilitychange", on);
     const t = setInterval(on, 60000);
     return () => {
       document.removeEventListener("visibilitychange", on);
       clearInterval(t);
     };
-  }, []);
+  }, [startHour]);
   return d;
 }
 

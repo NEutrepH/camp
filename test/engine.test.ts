@@ -21,6 +21,21 @@ const P: Profile = {
   creatineLoading: true, kcalAdjust: 0,
 };
 
+test("journée de l'appli jusqu'à 5 h", async () => {
+  const { appDate } = await import("../src/lib/dates");
+  const { dayStartHour } = await import("../src/engine/types");
+  assert.equal(appDate(new Date(2026, 11, 2, 1, 30), 5), "2026-12-01", "1 h 30 : encore la veille");
+  assert.equal(appDate(new Date(2026, 11, 2, 4, 59), 5), "2026-12-01");
+  assert.equal(appDate(new Date(2026, 11, 2, 5, 0), 5), "2026-12-02", "5 h : nouvelle journée");
+  assert.equal(appDate(new Date(2026, 11, 2, 23, 59), 5), "2026-12-02");
+  assert.equal(appDate(new Date(2026, 11, 2, 1, 30), 0), "2026-12-02", "option coupée : minuit");
+  assert.equal(appDate(new Date(2027, 0, 1, 2, 0), 5), "2026-12-31", "nuit du réveillon");
+  assert.equal(appDate(new Date(2026, 11, 1, 3, 0), 5), "2026-11-30", "changement de mois");
+  assert.equal(appDate(new Date(2027, 2, 28, 3, 30), 5), "2027-03-27", "nuit du passage à l'heure d'été");
+  assert.equal(dayStartHour(P), 5, "active par défaut");
+  assert.equal(dayStartHour({ ...P, modules: { jour5h: false } }), 0);
+});
+
 test("dates", () => {
   assert.equal(weekday("2026-11-30"), 0);
   assert.equal(weekday("2027-01-31"), 6);

@@ -45,6 +45,17 @@ export function localISO(d = new Date()): string {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+/**
+ * Journée de l'appli : avant `startHour` (5 → 5 h du matin), on reste sur la veille.
+ * Calculé sur l'heure locale, sans soustraire d'heures, pour rester juste aux changements d'heure.
+ */
+export function appDate(now: Date, startHour: number): string {
+  if (startHour > 0 && now.getHours() < startHour) {
+    return localISO(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12));
+  }
+  return localISO(now);
+}
+
 export function fmtLong(s: string): string {
   const d = new Date(toUTC(s));
   return `${DAYS[weekday(s)]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;

@@ -12,6 +12,7 @@ const OPTIONS: { id: ModuleKey; label: string; desc: string }[] = [
   { id: "recup", label: "Carte des muscles", desc: "Les muscles encore cramés, sur l'écran Séance et dans Progrès." },
   { id: "coachMuscu", label: "Coach muscu", desc: "Un message pour Claude avec tes dernières séances et ta fatigue, en bas de l'écran Séance." },
   { id: "boissons", label: "Boissons au cl près", desc: "Eau, café, soda sans ou avec sucre, bière : la quantité exacte, en plus des boutons +25 et +50 cl. Calories, caféine et alcool comptés." },
+  { id: "jour5h", label: "Journée jusqu'à 5 h du matin", desc: "Entre minuit et 5 h, l'appli reste sur la veille : ce que tu notes compte pour la journée qui se termine. Coupée, la journée change à minuit." },
 ];
 
 const EQUIP: { id: Equip; label: string }[] = [

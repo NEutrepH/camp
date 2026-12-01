@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { store } from "../store/store";
 import { SLOTS, type Slot } from "../data/foods";
-import type { FoodItem } from "../engine/types";
+import { dayStartHour, type FoodItem } from "../engine/types";
 import { loadCiqual, searchLocal, searchOFF, getOFFProduct, readRecents, rememberFood, toggleFav, macrosFor, isBarcode, type FoodRef, type Per100 } from "../food/foods";
 import { Icon, Modal, NumInput, n0, nowHM, toast } from "./common";
 
@@ -11,6 +11,8 @@ type Tab = "chercher" | "scanner" | "recents" | "rapide";
 
 export function guessSlot(): Slot {
   const h = new Date().getHours();
+  // Entre minuit et 5 h avec l'option « jour5h », c'est la fin de la veille : le dîner, pas le petit-déj.
+  if (h < dayStartHour(store.state.profile)) return "soir";
   if (h < 11) return "matin";
   if (h < 15) return "midi";
   if (h < 18) return "collation";

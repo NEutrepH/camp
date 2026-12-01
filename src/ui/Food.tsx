@@ -4,7 +4,7 @@ import { dayModel } from "../engine/model";
 import { recipesFor, outsideFor, scaleRecipe, shoppingList, fmtQty, type MealView } from "../engine/nutrition";
 import { EXTRAS, CAFFEINE, SLOTS, type Slot } from "../data/foods";
 import { fmtLong } from "../lib/dates";
-import { moduleOn, type FoodItem } from "../engine/types";
+import { moduleOn, dayStartHour, type FoodItem } from "../engine/types";
 import { sampleCaps, sampleErrorText, errorCode, type Caps } from "../claude/claude";
 import { estimateFromPhoto, estimateFromText, sumEstimate, type Estimate, type EstimateItem } from "../claude/photo";
 import { MEAL_PROMPT, MEAL_TEXT_PROMPT, parseTotals } from "../claude/coach";
@@ -452,6 +452,7 @@ function EstimateModal({ today, file, onClose }: { today: string; file?: File; o
 
 function guessSlot(): Slot | "extra" {
   const h = new Date().getHours();
+  if (h < dayStartHour(store.state.profile)) return "soir";
   if (h < 11) return "matin";
   if (h < 15) return "midi";
   if (h < 18) return "collation";

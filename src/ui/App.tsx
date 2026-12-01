@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useStore, useToday, Icon, ToastHost } from "./common";
+import { dayStartHour } from "../engine/types";
 import { RestBar } from "./timers";
 import { Onboarding } from "./Onboarding";
 import { Today } from "./Today";
@@ -39,7 +40,7 @@ function useRoute(): string {
 
 export function App() {
   const s = useStore();
-  const today = useToday();
+  const today = useToday(dayStartHour(s.profile));
   const route = useRoute();
 
   if (!s.ready || (s.mode === "connecting" && !s.profile)) {
