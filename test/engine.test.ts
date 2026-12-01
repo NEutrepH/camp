@@ -36,6 +36,34 @@ test("journée de l'appli jusqu'à 5 h", async () => {
   assert.equal(dayStartHour({ ...P, modules: { jour5h: false } }), 0);
 });
 
+test("raccourci du réveil : texte du jour", async () => {
+  const { reveilJour, reveilPayload, reveilURL } = await import("../src/engine/reveil");
+  const at = (d: string) => {
+    const plan = planDay(d, P);
+    return reveilJour(plan, dayTargets(P, plan, 95), P);
+  };
+  const boxe = at("2026-12-01");
+  assert.equal(boxe.titre, "Boxe au club");
+  assert.equal(boxe.boxe, 1);
+  assert.match(boxe.texte, /75 min, le soir/);
+  assert.match(boxe.sansBoxe ?? "", /Shadow \+ corde/);
+  assert.match(boxe.texte, /Objectif : .* pas\./);
+  const libre = at("2026-12-05");
+  assert.equal(libre.titre, "Séance libre");
+  assert.match(libre.texte, /boxe au club, carrure à la salle ou cardio/);
+  const semaine = ["2026-11-30", "2026-12-02", "2026-12-04", "2026-12-06"].map(at);
+  assert.ok(semaine.some((j) => j.titre.startsWith("Salle : ")), "une séance de salle dans la semaine");
+  assert.ok(semaine.some((j) => j.titre === "Repos"), "un repos dans la semaine");
+  assert.equal(at("2026-12-25").titre, "Jour de fête");
+  const noel = ["2026-12-21", "2026-12-22", "2026-12-23"].map(at);
+  assert.ok(noel.every((j) => !j.titre.startsWith("Salle") && j.titre !== "Boxe au club"), "à Noël, ni salle ni club");
+  assert.equal(at("2027-01-31").titre, "Jour J");
+  const payload = JSON.parse(reveilPayload({ "2026-12-01": boxe }, "2026-12-01"));
+  assert.equal(payload.camp, 1);
+  assert.equal(payload["2026-12-01"].titre, "Boxe au club");
+  assert.match(reveilURL("{}"), /^shortcuts:\/\/run-shortcut\?name=Camp%20matin&input=text&text=/);
+});
+
 test("dates", () => {
   assert.equal(weekday("2026-11-30"), 0);
   assert.equal(weekday("2027-01-31"), 6);

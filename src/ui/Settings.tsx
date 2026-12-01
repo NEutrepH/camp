@@ -1,10 +1,12 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { store, type StoreState } from "../store/store";
-import { moduleOn, type Profile, type Equip, type Goal, type BodyStart, type Period, type ModuleKey } from "../engine/types";
+import { moduleOn, dayStartHour, type Profile, type Equip, type Goal, type BodyStart, type Period, type ModuleKey } from "../engine/types";
 import { weekSchedule } from "../engine/plan";
 import { base } from "../engine/nutrition";
+import { dayModel } from "../engine/model";
+import { reveilJour, reveilPayload, reveilURL, REVEIL_SHORTCUT, type ReveilJour } from "../engine/reveil";
 import { FLEX_CHOICES, SESSIONS } from "../data/sessions";
-import { DAYS_SHORT, fmtShort, START, END } from "../lib/dates";
+import { DAYS_SHORT, fmtShort, START, END, addDays, appDate } from "../lib/dates";
 import { Confirm, Icon, NumInput, TimeInput, copyText, go, n0, toast } from "./common";
 
 const OPTIONS: { id: ModuleKey; label: string; desc: string }[] = [
@@ -171,6 +173,8 @@ export function Settings({ s }: { s: StoreState }) {
         </div>
       </section>
 
+      <ReveilSection s={s} />
+
       <section className="sheet stack">
         <h2 className="h2">Calories et compléments</h2>
         <p className="small muted">Dépense estimée : {n0(b.tdee)} kcal. Ajustement en cours : <b className="num">{p.kcalAdjust > 0 ? "+" : ""}{p.kcalAdjust} kcal</b> par jour (les bilans du dimanche le changent seuls).</p>
@@ -235,6 +239,82 @@ export function Settings({ s }: { s: StoreState }) {
       <p className="footer">Camp d'hiver · v. {__VERSION__}</p>
       {reset ? <Confirm text="Effacer tout le camp : profil, journées, séances, bilans et conversation ? C'est définitif." yes="Tout effacer" danger onYes={() => void store.resetAll()} onClose={() => setReset(false)} /> : null}
     </div>
+  );
+}
+
+const REVEIL_KEY = "camp-hiver.reveil";
+
+interface ReveilSent {
+  at: number;
+  jours: Record<string, ReveilJour>;
+}
+
+function readSent(): ReveilSent | null {
+  try {
+    const raw = localStorage.getItem(REVEIL_KEY);
+    return raw ? (JSON.parse(raw) as ReveilSent) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Raccourci iPhone « Camp réveil » : Camp lui envoie le programme jour par jour. */
+function ReveilSection({ s }: { s: StoreState }) {
+  const p = s.profile!;
+  const today = appDate(new Date(), dayStartHour(p));
+  const [sent, setSent] = useState<ReveilSent | null>(readSent);
+  const jours = useMemo(() => {
+    const out: Record<string, ReveilJour> = {};
+    for (let d = today < START ? START : today; d <= END; d = addDays(d, 1)) {
+      const m = dayModel(s, d);
+      if (m) out[d] = reveilJour(m.plan, m.targets, p);
+    }
+    return out;
+  }, [s, p, today]);
+  const dates = Object.keys(jours);
+  const upToDate = !!sent && dates.every((d) => JSON.stringify(sent.jours?.[d]) === JSON.stringify(jours[d]));
+  const first = jours[dates[0]];
+
+  const send = () => {
+    const payload = reveilPayload(jours, today);
+    const next: ReveilSent = { at: Date.now(), jours };
+    try {
+      localStorage.setItem(REVEIL_KEY, JSON.stringify(next));
+    } catch {
+      /* rien */
+    }
+    setSent(next);
+    window.location.href = reveilURL(payload);
+  };
+
+  const when = sent ? new Date(sent.at) : null;
+  return (
+    <section className="sheet stack">
+      <h2 className="h2">Raccourci du réveil</h2>
+      <p className="small muted">Quand tu arrêtes ton réveil, le raccourci « {REVEIL_SHORTCUT} » t'affiche la séance du jour avec tes horaires du Calendrier (cours, boxe), et te la lit à voix haute en français. Une seule fois par matin : au premier réveil, pas aux suivants.</p>
+      <ol className="ol small">
+        <li>Installe « {REVEIL_SHORTCUT} » : dans l'app Fichiers (Files), iCloud Drive &gt; Shortcuts, touche le fichier.</li>
+        <li>Touche « Envoyer mon programme ». À refaire si tu changes ta semaine ou un voyage.</li>
+        <li>Lance « {REVEIL_SHORTCUT} » une fois à la main dans l'app Shortcuts et réponds oui à tout (dossier, notifications, Calendrier) : sinon ces questions bloqueraient le premier réveil.</li>
+        <li>Dans Shortcuts &gt; Automation &gt; ton réveil (« When my alarm is stopped », « Any Alarm ») : action « Run Shortcut » avec « {REVEIL_SHORTCUT} », choisis « Run Immediately » et coupe « Notify When Run ». Il se lance alors sans rien te demander.</li>
+      </ol>
+      {first ? (
+        <div className="stack-s">
+          <span className="label">Ce qu'il affichera au prochain réveil</span>
+          <p className="small"><b>{first.titre}</b> · {first.texte}</p>
+        </div>
+      ) : null}
+      <button className="btn btn-ink" type="button" disabled={!dates.length} onClick={send}>Envoyer mon programme au raccourci</button>
+      <p className={`tiny ${sent && !upToDate ? "warn" : "faint"}`}>
+        {!dates.length
+          ? "Le camp est terminé : plus rien à envoyer."
+          : !sent || !when
+            ? "Programme pas encore envoyé."
+            : upToDate
+              ? `Envoyé le ${when.getDate()}/${when.getMonth() + 1} à ${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")} : à jour.`
+              : "Ta semaine a changé depuis le dernier envoi : renvoie le programme."}
+      </p>
+    </section>
   );
 }
 
