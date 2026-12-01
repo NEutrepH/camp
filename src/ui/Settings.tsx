@@ -293,7 +293,7 @@ function ReveilSection({ s }: { s: StoreState }) {
       <h2 className="h2">Raccourci du réveil</h2>
       <p className="small muted">Quand tu arrêtes ton réveil, le raccourci « {REVEIL_SHORTCUT} » t'affiche la séance du jour avec tes horaires du Calendrier (cours, boxe), et te la lit à voix haute en français. Une seule fois par matin : au premier réveil, pas aux suivants.</p>
       <ol className="ol small">
-        <li>Installe « {REVEIL_SHORTCUT} » : dans l'app Fichiers (Files), iCloud Drive &gt; Shortcuts, touche le fichier.</li>
+        <li>Installe « {REVEIL_SHORTCUT} » : touche <a href="raccourci/Camp%20matin.shortcut" target="_blank" rel="noopener">Installer le raccourci</a>, puis « Add Shortcut ». Si Safari le télécharge seulement : flèche de téléchargement en bas, touche le fichier.</li>
         <li>Touche « Envoyer mon programme ». À refaire si tu changes ta semaine ou un voyage.</li>
         <li>Lance « {REVEIL_SHORTCUT} » une fois à la main dans l'app Shortcuts et réponds oui à tout (dossier, notifications, Calendrier) : sinon ces questions bloqueraient le premier réveil.</li>
         <li>Dans Shortcuts &gt; Automation &gt; ton réveil (« When my alarm is stopped », « Any Alarm ») : action « Run Shortcut » avec « {REVEIL_SHORTCUT} », choisis « Run Immediately » et coupe « Notify When Run ». Il se lance alors sans rien te demander.</li>
